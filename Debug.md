@@ -6,7 +6,7 @@ Once enabled you should be seeing these text strings being rendered on screen:
 
 ![Debug](https://github.com/Guantol-Lemat/Isaac.ReactionAPI/assets/138233404/886eae95-793d-4faa-841d-297fd362bee1)
 
-If not seen, check if there are either any errors(by opening the debug console, or in the *log.txt* file), if the size of the window is big enough to display the entirety of the text, or if you forgot to save the *main.lua* file prior to reopening the game (speaking from experience here).
+If not seen, check for errors by opening the debug console or inspecting the *log.txt* file, if the size of the window is big enough to display the entirety of the text, or if you forgot to save the *main.lua* file prior to reopening the game (speaking from experience here).
 
 ## Diagnosing Problems
 
@@ -24,7 +24,7 @@ For a Quick and Simple Diagnosis to check if the mod main variables are not bein
 
 #### Keybinds
 
-As a way to speed up the process of simulating the original situation you can use certaint keybinds to execute specifc commands
+As a way to speed up the process of simulating the original situation you can use certain keybinds to execute specific commands
 
 + F3: Spawn a random Collectible
 + F4: Spawn the Sad Onion Collectible (Useful for testing on a specific Collectible)
@@ -43,7 +43,7 @@ and replacing **#Your_Collectible_ID_Here** with the ID of the collectible you w
 
 #### Other useful Debug Commands
 
-If the keybind functions do not satisfy, you can directly utilize the debug console.
+If the keybind functions are not sufficient, you can directly utilize the debug console.
 
 Here are some useful/common Debug Commands used during testing:
 
@@ -77,7 +77,7 @@ Here are some examples:
 
 The difference between **CollectiblePresence**, and **BlindCollectiblePresence** is that the former checks for Visible Collectibles only, whilst the latter checks for Blind Collectibles Only.
 
-If you see that these variables properly reflect what is happening in the room, then it is unlikely that the mod is broken, however that is not for certaint.
+If these variables accurately reflect the events in the room, it's unlikely that the mod is broken. However that cannot be said for certain.
 
 If you wish to proceed further with debugging you are going to need to do more thorough Analysis.
 
@@ -115,7 +115,7 @@ An Entry is formatted like this: <br />
 If you see that:
 + A Collectible is missing from the list.
 + A Collectible that's not in the room anymore, is still present within the list.
-+ The Collectble data is incorrect (mainly IsBlind and CycleOrder).
++ The Collectible data is incorrect (mainly IsBlind and CycleOrder).
 
 Then the API is bugged and you should report it.
 
@@ -133,7 +133,7 @@ An Entry is formatted like this: <br />
 @***IsBlind***: Whether or not the current collectible is Blind. <br />
 @***CollectibleName***: A string containing the name of the collectible. <br />
 
-If you see that a collectble present in collectiblesInRoom has never appeared in any of the previous NewCollectibles: prints then the API is bugged and you should report it.
+If you see that a collectible present in collectiblesInRoom has never appeared in any of the previous NewCollectibles: prints then the API is bugged and you should report it.
 
 #### blindPedestals
 blindPedestals contain a list of all PickupIDs tied to blind Pedestals. <br />
@@ -156,3 +156,72 @@ An Entry is formatted like this: <br />
 @***PickupID***: A number that uniquely identifies a pedestal that is currently being sold for a price (this includes any of T.Keeper's Items, and Devil Deals).
 
 If you see that an Item that's being sold is present in collectiblesInRoom, but not in this list then the API is bugged and you should report it.
+
+## How to Fix Common Problems
+
+#### Collectibles Not Showing up in collectiblesInRoom
+
+This cannot be fixed on your end as it is a detection problem of the API.
+
+#### Collectibles Persisting inside of collectiblesInRoom, despite no longer being present
+
+This can be due to the API not noticing that a collectible has been deleted. <br />
+For reference the API naturally detects that data should be deleted if:
++ An EntityEffect.POOF1 is Initialized in the same position as a Pedestal (All the Pedestal data is deleted), This most commonly occurs when Rerolling.
++ A Pedestal is collected (All the Pedestal data is deleted).
++ A Pedestal tied to an OptionGroup is collected (The data of all Pedestals with that same OptionGroup is deleted).
++ A shopItem no longer exists (All the data of that Pedestal is deleted), this is due to the fact that upon purchase the Entity is deleted an as such there will never be a MC_POST_UPDATE where collection can be detected.
+
+If your mod deletes/rerolls collectibles in the room and the implemented detection system is not capable of handling that situation then you can Request a Reset.
+
+Here is an example:
+
+```lua
+local RerolledPedestals = {}
+
+local function UndetectedReroll(EntityPickup)
+    --[[your custom code]]
+    table.insert(RerolledPedestals, EntityPickup.Index)
+end
+
+local function RerollOnItemUse()
+    for _, entity in ipairs(Isaac.FindByType(5, 100)) do
+        if --[[your custom code]] then
+            UndetectedReroll(entity)
+        end
+    end
+    ReactionAPI.Interface.RequestReset(false, RerolledPedestals)
+end
+```
+
+You can get more information on how **RequestReset** works by checking the [doc.md](https://github.com/Guantol-Lemat/Isaac.ReactionAPI/blob/master/doc.md#RequestReset)
+
+#### Collectibles are not treated as Blind
+The API treats Collectibles as Blind only if the current curse is "Curse of The Blind" or if the collectible sprite matches that of the Question Mark:
+
+![questionmark](https://github.com/Guantol-Lemat/Isaac.ReactionAPI/assets/138233404/e595684a-0142-4883-b5b9-19dc6812423d)
+
+ℹ️ ***INFO:*** If a mod edits the *resources\gfx\items\collectibles\questionmark.png* directly then that is the sprite that will be matched.
+
+If neither of these conditions are satisfied then the collectible is treated as Visible.
+
+If you made any changes to how Blind collectibles work that goes against these conditions, or if you added a new type of "Blind" Curse, then you can Add a Blind Condition.
+
+Here is an Example:
+
+```lua
+local curseOfTheBlight = Isaac.GetCurseIdByName("Curse of Blight")
+local BLIGHT_FLAG = 1 << (curseOfTheBlight - 1)
+
+local function IsCurseOfBlight()
+    return Game():GetLevel():GetCurses() & BLIGHT_FLAG ~= 0
+end
+
+ReactionAPI.Interface.AddBlindCondition(IsCurseOfBlight, true)
+```
+
+You can get more information on how **AddBlindCondition** or other Blind related functions work by checking the [doc.md](https://github.com/Guantol-Lemat/Isaac.ReactionAPI/blob/master/doc.md#AddBlindCondition)
+
+#### Collectibles are not treated as ShopItems
+
+This cannot be fixed on your end as it is a detection problem of the API.
